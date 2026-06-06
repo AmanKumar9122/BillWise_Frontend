@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { api } from "@/lib/api"
 
@@ -22,12 +22,12 @@ interface Product {
   id?: number
   name: string
   sku: string
-  description: string
-  price: number
-  costPrice: number
-  quantity: number
-  reorderLevel: number
-  category: string
+  sellingPricePerBaseUnit: number
+  unitType: "WEIGHT" | "LIQUID" | "COUNT"
+  baseUnit: string
+  currentStock: number
+  minStockLevel: number
+  leadTimeDays: number
 }
 
 interface ProductFormDialogProps {
@@ -43,12 +43,12 @@ export function ProductFormDialog({ open, onOpenChange, product, onSuccess }: Pr
   const [formData, setFormData] = useState<Product>({
     name: "",
     sku: "",
-    description: "",
-    price: 0,
-    costPrice: 0,
-    quantity: 0,
-    reorderLevel: 10,
-    category: "",
+    sellingPricePerBaseUnit: 0,
+    unitType: "COUNT",
+    baseUnit: "pc",
+    currentStock: 0,
+    minStockLevel: 10,
+    leadTimeDays: 7,
   })
 
   useEffect(() => {
@@ -57,23 +57,23 @@ export function ProductFormDialog({ open, onOpenChange, product, onSuccess }: Pr
       setFormData({
         name: product.name || "",
         sku: product.sku || "",
-        description: product.description || "",
-        price: (product as any).price || 0,
-        costPrice: (product as any).costPrice || 0,
-        quantity: (product as any).quantity || 0,
-        reorderLevel: (product as any).reorderLevel || 10,
-        category: product.category || "",
+        sellingPricePerBaseUnit: product.sellingPricePerBaseUnit || 0,
+        unitType: product.unitType || "COUNT",
+        baseUnit: product.baseUnit || "pc",
+        currentStock: product.currentStock || 0,
+        minStockLevel: product.minStockLevel || 10,
+        leadTimeDays: product.leadTimeDays || 7,
       })
     } else {
       setFormData({
         name: "",
         sku: "",
-        description: "",
-        price: 0,
-        costPrice: 0,
-        quantity: 0,
-        reorderLevel: 10,
-        category: "",
+        sellingPricePerBaseUnit: 0,
+        unitType: "COUNT",
+        baseUnit: "pc",
+        currentStock: 0,
+        minStockLevel: 10,
+        leadTimeDays: 7,
       })
     }
   }, [product, open])
@@ -141,33 +141,32 @@ export function ProductFormDialog({ open, onOpenChange, product, onSuccess }: Pr
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                rows={3}
-              />
-            </div>
-
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="category">Category</Label>
-                <Input
-                  id="category"
-                  value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  required
-                />
+                <Label htmlFor="unitType">Unit Type</Label>
+                <Select
+                  value={formData.unitType}
+                  onValueChange={(value: Product["unitType"]) => {
+                    const defaultBaseUnit = value === "WEIGHT" ? "kg" : value === "LIQUID" ? "L" : "pc"
+                    setFormData({ ...formData, unitType: value, baseUnit: defaultBaseUnit })
+                  }}
+                >
+                  <SelectTrigger id="unitType">
+                    <SelectValue placeholder="Select unit type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="COUNT">Count</SelectItem>
+                    <SelectItem value="WEIGHT">Weight</SelectItem>
+                    <SelectItem value="LIQUID">Liquid</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="quantity">Quantity</Label>
+                <Label htmlFor="baseUnit">Base Unit</Label>
                 <Input
-                  id="quantity"
-                  type="number"
-                  value={formData.quantity}
-                  onChange={(e) => setFormData({ ...formData, quantity: Number(e.target.value) })}
+                  id="baseUnit"
+                  value={formData.baseUnit}
+                  onChange={(e) => setFormData({ ...formData, baseUnit: e.target.value })}
                   required
                 />
               </div>
@@ -175,37 +174,49 @@ export function ProductFormDialog({ open, onOpenChange, product, onSuccess }: Pr
 
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="price">Price ($)</Label>
+                <Label htmlFor="sellingPricePerBaseUnit">Selling Price</Label>
                 <Input
-                  id="price"
+                  id="sellingPricePerBaseUnit"
                   type="number"
                   step="0.01"
-                  value={formData.price}
-                  onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })}
+                  min="0.01"
+                  value={formData.sellingPricePerBaseUnit}
+                  onChange={(e) => setFormData({ ...formData, sellingPricePerBaseUnit: Number(e.target.value) })}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="costPrice">Cost Price ($)</Label>
+                <Label htmlFor="currentStock">Current Stock</Label>
                 <Input
-                  id="costPrice"
+                  id="currentStock"
                   type="number"
-                  step="0.01"
-                  value={formData.costPrice}
-                  onChange={(e) => setFormData({ ...formData, costPrice: Number(e.target.value) })}
+                  min="0"
+                  value={formData.currentStock}
+                  onChange={(e) => setFormData({ ...formData, currentStock: Number(e.target.value) })}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="reorderLevel">Reorder Level</Label>
+                <Label htmlFor="minStockLevel">Minimum Stock</Label>
                 <Input
-                  id="reorderLevel"
+                  id="minStockLevel"
                   type="number"
-                  value={formData.reorderLevel}
-                  onChange={(e) => setFormData({ ...formData, reorderLevel: Number(e.target.value) })}
+                  min="0"
+                  value={formData.minStockLevel}
+                  onChange={(e) => setFormData({ ...formData, minStockLevel: Number(e.target.value) })}
                   required
                 />
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="leadTimeDays">Lead Time Days</Label>
+              <Input
+                id="leadTimeDays"
+                type="number"
+                min="0"
+                value={formData.leadTimeDays}
+                onChange={(e) => setFormData({ ...formData, leadTimeDays: Number(e.target.value) })}
+              />
             </div>
           </div>
           <DialogFooter>

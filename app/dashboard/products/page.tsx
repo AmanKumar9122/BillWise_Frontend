@@ -29,9 +29,10 @@ interface Product {
   name: string
   sku: string
   sellingPricePerBaseUnit: number
-  unitType: string
+  unitType: "WEIGHT" | "LIQUID" | "COUNT"
   baseUnit: string
   currentStock: number
+  minStockLevel: number
   leadTimeDays: number
   category?: string
   description?: string

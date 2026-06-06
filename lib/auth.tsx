@@ -88,10 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasRole = (role: string) => {
     if (!user) return false
-    // Normalize both sides to compare without relying on ROLE_ prefix
     const normalize = (r: string) => (r.startsWith('ROLE_') ? r.substring(5) : r).toUpperCase()
     const desired = normalize(role)
-    return user.roles.some((r) => normalize(r) === desired)
+    const roleRank: Record<string, number> = {
+      USER: 1,
+      MANAGER: 2,
+      ADMIN: 3,
+    }
+    const desiredRank = roleRank[desired]
+
+    return user.roles.some((currentRole) => {
+      const current = normalize(currentRole)
+      return desiredRank ? (roleRank[current] || 0) >= desiredRank : current === desired
+    })
   }
 
   const isAdmin = hasRole("ADMIN")

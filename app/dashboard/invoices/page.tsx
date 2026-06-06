@@ -18,30 +18,32 @@ interface Invoice {
   invoiceNumber: string
   invoiceDate: string
   customerName: string
-  totalAmount: number
+  grandTotal?: number
+  totalAmount?: number
   items?: { productName: string }[]
 }
 
 interface InvoiceDetail {
-  id: number
+  invoiceId: number
   invoiceNumber: string
   invoiceDate: string
   customerName: string
-  contactNumber: string
-  email?: string
-  gstNumber?: string
+  customerContact?: string
+  customerEmail?: string
+  customerGst?: string
+  taxRatePercent: number
   subTotal: number
-  taxAmount: number
-  discount: number
-  totalAmount: number
+  totalDiscount: number
+  totalTax: number
+  grandTotal: number
   items: {
-    id: number
     productName: string
+    sku: string
     quantity: number
     unitPrice: number
-    totalPrice: number
+    lineTotal: number
+    discount: number
   }[]
-  paymentMethod?: string
 }
 
 export default function InvoicesPage() {
@@ -59,29 +61,10 @@ export default function InvoicesPage() {
     try {
       setIsLoading(true)
       setFetchError(null)
-      // try primary endpoint first
-      let data: any = null
-      try {
-        data = await api.get<{ content: Invoice[] }>("/api/invoices", { size: "100" })
-      } catch (e1) {
-        console.warn("Primary /api/invoices failed, trying fallback without params...", e1)
-        try {
-          data = await api.get<{ content: Invoice[] }>("/api/invoices")
-        } catch (e2) {
-          console.warn("Fallback /api/invoices (no params) failed, trying admin endpoint...", e2)
-          try {
-            data = await api.get<{ content: Invoice[] }>("/api/admin/invoices", { size: "100" })
-          } catch (e3) {
-            // all attempts failed
-            const err = e3 || e2 || e1
-            const msg = err instanceof Error ? err.message : String(err)
-            throw new Error(msg || "Failed to fetch invoices from backend")
-          }
-        }
-      }
-
-      setInvoices(data.content || [])
-      setFilteredInvoices(data.content || [])
+      const data = await api.get<{ content: Invoice[] }>("/api/invoices", { size: "100" })
+      const items = data.content || []
+      setInvoices(items)
+      setFilteredInvoices(items)
     } catch (error) {
       console.error("Error fetching invoices:", error)
       const msg = error instanceof Error ? error.message : "An error occurred"
@@ -236,7 +219,7 @@ export default function InvoicesPage() {
                             <p className="font-semibold">{invoice.customerName}</p>
                           </TableCell>
                           <TableCell className="text-right">
-                            <p className="font-bold">${invoice.totalAmount.toFixed(2)}</p>
+                            <p className="font-bold">${(invoice.grandTotal ?? invoice.totalAmount ?? 0).toFixed(2)}</p>
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
@@ -303,20 +286,17 @@ export default function InvoicesPage() {
                         <span className="text-muted-foreground">Date:</span>{" "}
                         {new Date(selectedInvoice.invoiceDate).toLocaleDateString()}
                       </p>
-                      <p>
-                        <span className="text-muted-foreground">Payment:</span> {selectedInvoice.paymentMethod}
-                      </p>
                     </div>
                   </div>
                   <div>
                     <h3 className="font-semibold text-lg mb-2">Customer Information</h3>
                     <div className="space-y-1 text-sm">
                       <p className="font-medium">{selectedInvoice.customerName}</p>
-                      <p className="text-muted-foreground">{selectedInvoice.contactNumber}</p>
-                      {selectedInvoice.email && <p className="text-muted-foreground">{selectedInvoice.email}</p>}
-                      {selectedInvoice.gstNumber && (
+                      <p className="text-muted-foreground">{selectedInvoice.customerContact}</p>
+                      {selectedInvoice.customerEmail && <p className="text-muted-foreground">{selectedInvoice.customerEmail}</p>}
+                      {selectedInvoice.customerGst && (
                         <p>
-                          <span className="text-muted-foreground">GST:</span> {selectedInvoice.gstNumber}
+                          <span className="text-muted-foreground">GST:</span> {selectedInvoice.customerGst}
                         </p>
                       )}
                     </div>
@@ -346,8 +326,8 @@ export default function InvoicesPage() {
                           </TableCell>
                           <TableCell className="text-right">{item.quantity}</TableCell>
                           <TableCell className="text-right">${item.unitPrice.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">{selectedInvoice.discount}%</TableCell>
-                          <TableCell className="text-right font-medium">${item.totalPrice.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">${Number(item.discount || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-right font-medium">${Number(item.lineTotal || 0).toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -363,11 +343,17 @@ export default function InvoicesPage() {
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Tax:</span>
-                      <span>${selectedInvoice.taxAmount.toFixed(2)}</span>
+                      <span>
+                        ${selectedInvoice.totalTax.toFixed(2)} ({selectedInvoice.taxRatePercent.toFixed(2)}%)
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Discount:</span>
+                      <span>${selectedInvoice.totalDiscount.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-lg font-bold pt-2 border-t">
                       <span>Grand Total:</span>
-                      <span>${selectedInvoice.totalAmount.toFixed(2)}</span>
+                      <span>${selectedInvoice.grandTotal.toFixed(2)}</span>
                     </div>
                   </div>
                 </div>
@@ -376,7 +362,7 @@ export default function InvoicesPage() {
                   <Button variant="outline" onClick={() => setIsDetailOpen(false)}>
                     Close
                   </Button>
-                  <Button onClick={() => handleDownloadPDF(selectedInvoice.id)}>
+                  <Button onClick={() => handleDownloadPDF(selectedInvoice.invoiceId)}>
                     <Download className="mr-2 h-4 w-4" />
                     Download PDF
                   </Button>

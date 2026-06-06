@@ -12,18 +12,18 @@ import { useToast } from "@/hooks/use-toast"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 
 interface TopProduct {
-  productName: string
+  id: number
+  name: string
   sku: string
-  totalRevenue: number
   unitsSold: number
+  performanceMetric: number
 }
 
 interface LowStockProduct {
   id: number
   name: string
   sku: string
-  quantity: number
-  reorderLevel: number
+  currentStock: number
 }
 
 export default function AnalyticsPage() {
@@ -40,7 +40,7 @@ export default function AnalyticsPage() {
     try {
       setIsLoading(true)
       const [topProductsData, lowStockData] = await Promise.all([
-        api.get<{ content: TopProduct[] }>("/api/analytics/top-selling?days=30&size=10"),
+        api.get<{ content: TopProduct[] }>("/api/analytics/top-selling?days=30&limit=10"),
         api.get<LowStockProduct[]>("/api/analytics/low-stock"),
       ])
       setTopProducts(topProductsData.content || [])
@@ -57,13 +57,13 @@ export default function AnalyticsPage() {
   }
 
   const chartData = topProducts.slice(0, 6).map((product) => ({
-    name: product.productName.substring(0, 20),
-    revenue: product.totalRevenue,
-    units: product.unitsSold,
+    name: (product.name || "Unnamed product").substring(0, 20),
+    revenue: Number(product.performanceMetric) || 0,
+    units: Number(product.unitsSold) || 0,
   }))
 
-  const totalRevenue = topProducts.reduce((sum, product) => sum + product.totalRevenue, 0)
-  const totalUnitsSold = topProducts.reduce((sum, product) => sum + product.unitsSold, 0)
+  const totalRevenue = topProducts.reduce((sum, product) => sum + (Number(product.performanceMetric) || 0), 0)
+  const totalUnitsSold = topProducts.reduce((sum, product) => sum + (Number(product.unitsSold) || 0), 0)
 
   return (
     <ProtectedRoute requiredRole="MANAGER">
@@ -171,12 +171,14 @@ export default function AnalyticsPage() {
                           <TableCell>
                             <Badge variant={index < 3 ? "default" : "outline"}>#{index + 1}</Badge>
                           </TableCell>
-                          <TableCell className="font-medium">{product.productName}</TableCell>
+                          <TableCell className="font-medium">{product.name || "Unnamed product"}</TableCell>
                           <TableCell className="font-mono text-sm">{product.sku}</TableCell>
-                          <TableCell className="text-right">{product.unitsSold}</TableCell>
-                          <TableCell className="text-right font-medium">${product.totalRevenue.toFixed(2)}</TableCell>
+                          <TableCell className="text-right">{Number(product.unitsSold) || 0}</TableCell>
+                          <TableCell className="text-right font-medium">
+                            ${(Number(product.performanceMetric) || 0).toFixed(2)}
+                          </TableCell>
                           <TableCell className="text-right">
-                            ${(product.totalRevenue / product.unitsSold).toFixed(2)}
+                            ${(product.unitsSold > 0 ? product.performanceMetric / product.unitsSold : 0).toFixed(2)}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -208,8 +210,8 @@ export default function AnalyticsPage() {
                           <TableRow key={product.id}>
                             <TableCell className="font-medium">{product.name}</TableCell>
                             <TableCell className="font-mono text-sm">{product.sku}</TableCell>
-                            <TableCell className="text-right font-bold">{product.quantity}</TableCell>
-                            <TableCell className="text-right">{product.reorderLevel}</TableCell>
+                            <TableCell className="text-right font-bold">{product.currentStock}</TableCell>
+                            <TableCell className="text-right">Below minimum</TableCell>
                             <TableCell>
                               <Badge variant="destructive">Critical</Badge>
                             </TableCell>

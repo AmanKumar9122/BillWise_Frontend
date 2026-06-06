@@ -31,6 +31,8 @@ interface Customer {
   id: number
   name: string
   contactNumber: string
+  email?: string
+  gstNumber?: string
 }
 
 interface InvoiceItem {
@@ -87,7 +89,13 @@ export function InvoiceFormDialog({ open, onOpenChange, onSuccess }: InvoiceForm
     try {
       const data = await api.get<any>("/api/customers")
       const items = Array.isArray(data) ? data : data?.content || []
-      const mapped = items.map((c: any) => ({ id: c.id, name: c.name, contactNumber: c.contactNumber }))
+      const mapped = items.map((c: any) => ({
+        id: c.id,
+        name: c.name,
+        contactNumber: c.contactNumber,
+        email: c.email,
+        gstNumber: c.gstNumber,
+      }))
       setCustomers(mapped)
     } catch (error) {
       console.error("Failed to fetch customers:", error)
@@ -163,14 +171,20 @@ export function InvoiceFormDialog({ open, onOpenChange, onSuccess }: InvoiceForm
     setIsLoading(true)
 
     try {
+      const selectedCustomer = customers.find((customer) => customer.id === Number(customerId))
+      if (!selectedCustomer) {
+        throw new Error("Selected customer was not found")
+      }
+
       const invoiceData = {
-        customerId: Number(customerId),
-        paymentMethod,
+        customerName: selectedCustomer.name,
+        contactNumber: selectedCustomer.contactNumber,
+        email: selectedCustomer.email || "",
+        gstNumber: selectedCustomer.gstNumber || "",
+        taxRate: 0,
         items: invoiceItems.map((item) => ({
           productId: item.productId,
           quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          discount: item.discount,
         })),
       }
 

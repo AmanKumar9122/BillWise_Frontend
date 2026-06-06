@@ -19,26 +19,23 @@ interface Product {
 }
 
 interface ForecastPrediction {
-  period: string
+  date: string
   predictedUnits: number
-  confidence: number
+  predictedRevenue: number
 }
 
 interface ForecastResponse {
-  skuId: number
-  productName: string
-  sku: string
-  forecastHorizon: number
-  frequency: string
+  productId: number
+  generatedAt: string
+  forecastingWindow: string
+  predictedTotalRevenue: number
   dailyPredictions: ForecastPrediction[]
-  totalPredictedUnits: number
-  averageConfidence: number
 }
 
 export default function ForecastPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [selectedProduct, setSelectedProduct] = useState<string>("")
-  const [forecastDays, setForecastDays] = useState("30")
+  const [forecastMonths, setForecastMonths] = useState("3")
   const [forecast, setForecast] = useState<ForecastResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isBatchRunning, setIsBatchRunning] = useState(false)
@@ -69,8 +66,12 @@ export default function ForecastPage() {
     if (!selectedProduct) return
 
     setIsLoading(true)
+    setForecast(null)
     try {
-      const data = await api.get<ForecastResponse>(`/api/forecast/${selectedProduct}?days=${forecastDays}`)
+      const data = await api.get<ForecastResponse>(`/api/forecast/${selectedProduct}?months=${forecastMonths}`)
+      if (!data.dailyPredictions?.length) {
+        throw new Error("No historical sales data is available for this product yet")
+      }
       setForecast(data)
       toast({
         title: "Forecast generated",
@@ -108,10 +109,14 @@ export default function ForecastPage() {
 
   const chartData =
     forecast?.dailyPredictions.map((pred) => ({
-      period: pred.period,
+      period: pred.date,
       predicted: Math.round(pred.predictedUnits),
-      confidence: Math.round(pred.confidence * 100),
+      revenue: Number(pred.predictedRevenue) || 0,
     })) || []
+
+  const selectedProductDetails = products.find((product) => product.id.toString() === selectedProduct)
+  const totalPredictedUnits =
+    forecast?.dailyPredictions.reduce((sum, prediction) => sum + (Number(prediction.predictedUnits) || 0), 0) || 0
 
   return (
     <ProtectedRoute requiredRole="MANAGER">
@@ -153,16 +158,15 @@ export default function ForecastPage() {
 
                 <div className="space-y-2">
                   <Label>Forecast Period</Label>
-                  <Select value={forecastDays} onValueChange={setForecastDays}>
+                  <Select value={forecastMonths} onValueChange={setForecastMonths}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="7">7 days</SelectItem>
-                      <SelectItem value="14">14 days</SelectItem>
-                      <SelectItem value="30">30 days</SelectItem>
-                      <SelectItem value="60">60 days</SelectItem>
-                      <SelectItem value="90">90 days</SelectItem>
+                      <SelectItem value="1">1 month</SelectItem>
+                      <SelectItem value="3">3 months</SelectItem>
+                      <SelectItem value="6">6 months</SelectItem>
+                      <SelectItem value="12">12 months</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -187,8 +191,8 @@ export default function ForecastPage() {
                     <Package className="h-5 w-5 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-lg font-bold">{forecast.productName}</div>
-                    <p className="text-xs text-muted-foreground mt-1">{forecast.sku}</p>
+                    <div className="text-lg font-bold">{selectedProductDetails?.name || `Product ${forecast.productId}`}</div>
+                    <p className="text-xs text-muted-foreground mt-1">{selectedProductDetails?.sku || ""}</p>
                   </CardContent>
                 </Card>
 
@@ -198,7 +202,7 @@ export default function ForecastPage() {
                     <Calendar className="h-5 w-5 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{forecast.forecastHorizon} days</div>
+                    <div className="text-2xl font-bold">{forecast.forecastingWindow}</div>
                     <p className="text-xs text-muted-foreground mt-1">Prediction period</p>
                   </CardContent>
                 </Card>
@@ -209,19 +213,19 @@ export default function ForecastPage() {
                     <TrendingUp className="h-5 w-5 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{Math.round(forecast.totalPredictedUnits)} units</div>
+                    <div className="text-2xl font-bold">{Math.round(totalPredictedUnits)} units</div>
                     <p className="text-xs text-muted-foreground mt-1">Expected sales</p>
                   </CardContent>
                 </Card>
 
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
-                    <CardTitle className="text-sm font-medium text-muted-foreground">Confidence</CardTitle>
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Predicted Revenue</CardTitle>
                     <BarChart3 className="h-5 w-5 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold">{Math.round(forecast.averageConfidence * 100)}%</div>
-                    <p className="text-xs text-muted-foreground mt-1">Prediction accuracy</p>
+                    <div className="text-2xl font-bold">${Number(forecast.predictedTotalRevenue || 0).toFixed(2)}</div>
+                    <p className="text-xs text-muted-foreground mt-1">Forecast value</p>
                   </CardContent>
                 </Card>
               </div>
@@ -230,7 +234,7 @@ export default function ForecastPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Sales Prediction Chart</CardTitle>
-                  <CardDescription>Forecasted demand over time with confidence levels</CardDescription>
+                  <CardDescription>Forecasted demand and revenue over time</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="h-[400px] w-full">
@@ -257,10 +261,10 @@ export default function ForecastPage() {
                         />
                         <Line
                           type="monotone"
-                          dataKey="confidence"
+                          dataKey="revenue"
                           stroke="hsl(var(--chart-2))"
                           strokeWidth={2}
-                          name="Confidence %"
+                          name="Predicted Revenue"
                           dot={{ fill: "hsl(var(--chart-2))" }}
                         />
                       </LineChart>
@@ -279,10 +283,10 @@ export default function ForecastPage() {
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {forecast.dailyPredictions.map((pred, index) => (
                       <div key={index} className="p-4 border rounded-lg">
-                        <p className="text-sm text-muted-foreground mb-1">{pred.period}</p>
+                        <p className="text-sm text-muted-foreground mb-1">{pred.date}</p>
                         <p className="text-2xl font-bold">{Math.round(pred.predictedUnits)}</p>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {Math.round(pred.confidence * 100)}% confidence
+                          ${Number(pred.predictedRevenue || 0).toFixed(2)} predicted revenue
                         </p>
                       </div>
                     ))}
